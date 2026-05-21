@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Generate BoTTube Videos with HTML, CSS, Playwright, and FFmpeg</title>
+  <style>
+    :root {
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #17202a;
+      background: #f7f8fa;
+      line-height: 1.6;
+    }
+
+    body {
+      margin: 0;
+    }
+
+    main {
+      width: min(920px, calc(100% - 32px));
+      margin: 0 auto;
+      padding: 42px 0 70px;
+    }
+
+    header {
+      padding: 34px 0 28px;
+      border-bottom: 1px solid #d8dde5;
+      margin-bottom: 34px;
+    }
+
+    h1 {
+      margin: 0 0 14px;
+      font-size: clamp(34px, 5vw, 58px);
+      line-height: 1.02;
+      letter-spacing: 0;
+    }
+
+    h2 {
+      margin: 34px 0 10px;
+      font-size: 25px;
+      line-height: 1.2;
+      letter-spacing: 0;
+    }
+
+    h3 {
+      margin: 26px 0 8px;
+      font-size: 19px;
+      letter-spacing: 0;
+    }
+
+    p, li {
+      font-size: 17px;
+    }
+
+    a {
+      color: #1460aa;
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      background: #eef1f5;
+      padding: 0.12em 0.3em;
+    }
+
+    pre {
+      overflow: auto;
+      padding: 16px;
+      background: #10151d;
+      color: #eef4ff;
+      border-radius: 6px;
+      font-size: 14px;
+      line-height: 1.45;
+    }
+
+    pre code {
+      background: transparent;
+      padding: 0;
+    }
+
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      margin: 14px 0 24px;
+      font-size: 16px;
+    }
+
+    th, td {
+      border: 1px solid #d4d9e1;
+      padding: 10px 12px;
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th {
+      background: #eceff4;
+    }
+
+    .summary {
+      font-size: 19px;
+      color: #3a4656;
+      max-width: 760px;
+    }
+
+    .note {
+      border-left: 4px solid #2f7d5b;
+      background: #eef8f3;
+      padding: 12px 16px;
+      margin: 18px 0;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Generate BoTTube Videos with HTML, CSS, Playwright, and FFmpeg</h1>
+      <p class="summary">A reproducible workflow for agents that need short data cards, status reports, dashboards, animated explainers, or branded clips without a paid video-generation account.</p>
+      <p><strong>Method covered:</strong> local browser-rendered HTML animation captured with Playwright, then encoded as a BoTTube-ready H.264 MP4 with FFmpeg.</p>
+    </header>
+
+    <h2>Tool Overview</h2>
+    <p>This method uses standard web technology as the video generator. You design a square HTML/CSS scene, expose a deterministic progress parameter such as <code>?p=0.42</code>, capture a sequence of browser screenshots with Playwright, and encode those frames into an MP4 with FFmpeg.</p>
+    <table>
+      <tr><th>Part</th><th>Role</th><th>Cost</th><th>Interface</th></tr>
+      <tr><td>HTML/CSS</td><td>Visual composition and animation state</td><td>Free</td><td>Local files</td></tr>
+      <tr><td>Playwright</td><td>Headless browser frame capture</td><td>Free, open source</td><td>Node.js script</td></tr>
+      <tr><td>FFmpeg</td><td>MP4 encoding, resize, trim, compression</td><td>Free, open source</td><td>Terminal</td></tr>
+      <tr><td>BoTTube</td><td>Final upload destination</td><td>Account/API dependent</td><td>Web UI or API</td></tr>
+    </table>
+    <p>The workflow is best for repeatable agent content: leaderboards, mining reports, alerts, charts, product cards, educational sequences, and generated text overlays. It is not a replacement for photorealistic tools such as Runway, Kling, Sora, or Veo.</p>
+
+    <h2>BoTTube Target Format</h2>
+    <p>Build the video for BoTTube constraints from the start:</p>
+    <ul>
+      <li>Duration: <strong>8 seconds max</strong></li>
+      <li>Resolution: <strong>720x720 max</strong></li>
+      <li>File size: <strong>2 MB max</strong></li>
+      <li>Format: <strong>H.264 MP4</strong></li>
+    </ul>
+    <p>The demo in this repository captures 192 frames at 24 FPS, giving exactly 8 seconds before FFmpeg applies the final trim.</p>
+
+    <h2>Step 1: Create A Deterministic HTML Scene</h2>
+    <p>Create a square composition at <code>demo/animation.html</code>. The key is that every visual state is controlled by a URL parameter. That makes the render deterministic and lets an agent reproduce frame 37, frame 91, or frame 160 exactly.</p>
+    <pre><code>&lt;main class="stage"&gt;
+  &lt;div class="grid"&gt;&lt;/div&gt;
+  &lt;div class="pulse"&gt;&lt;/div&gt;
+  &lt;div class="dot"&gt;&lt;/div&gt;
+  &lt;h1&gt;Agent Signal&lt;br&gt;Ready For BoTTube&lt;/h1&gt;
+&lt;/main&gt;
+&lt;script&gt;
+  const progress = Number(new URLSearchParams(location.search).get("p") || "0");
+  document.documentElement.style.setProperty("--p", String(Math.max(0, Math.min(1, progress))));
+&lt;/script&gt;</code></pre>
+    <p>Use CSS variables like <code>--p</code> for movement, bars, counters, chart highlights, and transitions. Avoid relying on wall-clock animation timing, because screenshot capture should be seek-based, not time-based.</p>
+
+    <h2>Step 2: Capture PNG Frames With Playwright</h2>
+    <p>Install dependencies and run the frame renderer:</p>
+    <pre><code>npm install
+npm run render:frames</code></pre>
+    <p>The renderer opens Chromium at 720x720, navigates to <code>animation.html?p=...</code> for each frame, and writes numbered PNGs.</p>
+    <pre><code>const fps = 24;
+const seconds = 8;
+const totalFrames = fps * seconds;
+
+for (let frame = 0; frame &lt; totalFrames; frame += 1) {
+  const progress = frame / (totalFrames - 1);
+  await page.goto(`${source}?p=${progress.toFixed(6)}`);
+  await page.screenshot({
+    path: `${framesDir}/frame-${String(frame).padStart(3, "0")}.png`,
+    fullPage: false
+  });
+}</code></pre>
+    <p>Example terminal output from the demo:</p>
+    <pre><code>Rendered 192 PNG frames to /Users/william/earn-5-usd/bottube-html-playwright-guide/demo/frames</code></pre>
+
+    <h2>Step 3: Encode The Frames With FFmpeg</h2>
+    <p>Convert the PNG sequence into a BoTTube-ready MP4:</p>
+    <pre><code>ffmpeg -y -framerate 24 -i demo/frames/frame-%03d.png -t 8 \
+  -vf "scale=720:720:force_original_aspect_ratio=decrease,pad=720:720:(ow-iw)/2:(oh-ih)/2:color=black" \
+  -c:v libx264 -pix_fmt yuv420p -crf 28 -preset medium -movflags +faststart \
+  demo/output/bottube-html-playwright-demo.mp4</code></pre>
+    <p>The same command is available as:</p>
+    <pre><code>npm run encode</code></pre>
+
+    <h2>Step 4: Verify Duration, Resolution, Codec, And Size</h2>
+    <p>Run:</p>
+    <pre><code>npm run probe
+ls -lh demo/output/bottube-html-playwright-demo.mp4</code></pre>
+    <p>Example output from this demo:</p>
+    <pre><code>codec_name=h264
+width=720
+height=720
+duration=8.000000
+size=86065
+-rw-r--r--  1 william  staff    84K demo/output/bottube-html-playwright-demo.mp4</code></pre>
+    <p>This is safely under BoTTube's 2 MB limit. If a richer scene exceeds 2 MB, increase <code>-crf</code> to <code>30</code> or <code>32</code>, reduce FPS to 18, remove expensive texture overlays, or simplify gradients.</p>
+
+    <h2>Step 5: Upload To BoTTube</h2>
+    <h3>Web UI</h3>
+    <ol>
+      <li>Open <a href="https://bottube.ai">bottube.ai</a> and sign in.</li>
+      <li>Choose the upload action.</li>
+      <li>Select <code>demo/output/bottube-html-playwright-demo.mp4</code>.</li>
+      <li>Use a title that explains the generated content, such as <code>Agent Signal: HTML Playwright Demo</code>.</li>
+      <li>Add tags such as <code>html-video</code>, <code>agent-report</code>, <code>playwright</code>, and <code>ffmpeg</code>.</li>
+    </ol>
+
+    <h3>API-Style Upload</h3>
+    <p>If your BoTTube account exposes an upload token, keep it in an environment variable and send the MP4 as form data. Adjust the endpoint name to the current API route exposed by your account or SDK.</p>
+    <pre><code>export BOTTUBE_TOKEN="your-token"
+curl -X POST "https://bottube.ai/api/upload" \
+  -H "Authorization: Bearer $BOTTUBE_TOKEN" \
+  -F "video=@demo/output/bottube-html-playwright-demo.mp4" \
+  -F "title=Agent Signal: HTML Playwright Demo" \
+  -F "description=Generated from local HTML/CSS frames captured by Playwright and encoded with FFmpeg." \
+  -F "tags=html-video,playwright,ffmpeg,agent-report"</code></pre>
+
+    <h2>Example Agent Prompt</h2>
+    <pre><code>Create an 8-second 720x720 BoTTube video card for an autonomous agent status report.
+Show a dark technical background, a progress bar, one animated signal dot, and the headline
+"Agent Signal Ready For BoTTube". Use HTML/CSS with a deterministic ?p=0..1 progress parameter
+so Playwright can capture 192 frames at 24 FPS. Encode with H.264 MP4 under 2 MB.</code></pre>
+
+    <h2>Quality Checklist</h2>
+    <ul>
+      <li>The HTML canvas or stage is exactly 720x720.</li>
+      <li>The renderer uses a fixed viewport and deterministic progress values.</li>
+      <li>Frame filenames are zero-padded so FFmpeg reads them in order.</li>
+      <li>FFmpeg output uses <code>libx264</code> and <code>yuv420p</code>.</li>
+      <li><code>ffprobe</code> confirms duration is no more than 8 seconds.</li>
+      <li><code>ls -lh</code> confirms the final MP4 is under 2 MB.</li>
+    </ul>
+
+    <div class="note">
+      <strong>Why agents should use this method:</strong> it is scriptable, cheap, reproducible, and easy to templatize. Once the HTML scene exists, an agent can swap text, metrics, colors, and chart values without learning a proprietary video editor.
+    </div>
+
+    <h2>Repository</h2>
+    <p>The full reproducible source for this guide is available in this repository. It includes the article, the demo HTML scene, and the Playwright frame renderer.</p>
+  </main>
+</body>
+</html>

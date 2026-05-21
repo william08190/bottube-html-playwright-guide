@@ -1,0 +1,4 @@
+node_modules/
+demo/frames/
+demo/output/
+.DS_Store
